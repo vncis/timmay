@@ -1,4 +1,3 @@
-
 name: Tim may
 
 on:
@@ -38,47 +37,77 @@ on:
         required: false
         type: boolean
         default: false
+      where:
+        description: "Chạy trên"
+        required: false
+        type: choice
+        options: [github, vanphong]
+        default: github
 
 permissions:
   contents: read
 
 concurrency:
-  group: tim-may
+  group: tim-may-${{ inputs.where }}
   cancel-in-progress: false
 
+env:
+  IN_MODELS: ${{ inputs.models }}
+  IN_YEAR_FROM: ${{ inputs.year_from }}
+  IN_YEAR_TO: ${{ inputs.year_to }}
+  IN_LINKS: ${{ inputs.links }}
+  IN_MAX_PAGES: ${{ inputs.max_pages }}
+  IN_USE_BROWSER: ${{ inputs.use_browser }}
+  IN_DROP_UNKNOWN: ${{ inputs.drop_unknown_year }}
+  PYTHONIOENCODING: utf-8
+
 jobs:
-  tim-may:
+  # ---------- Chạy trên máy chủ GitHub (như cũ) ----------
+  github:
+    if: ${{ inputs.where != 'vanphong' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-
       - name: Cài thư viện
         run: pip install -r requirements.txt
-
       - name: Cài trình duyệt (chỉ khi cần)
         if: ${{ inputs.use_browser }}
         run: python -m playwright install --with-deps chromium
-
       - name: Tìm máy và gửi email
         env:
-          # Dữ liệu nhập đi qua biến môi trường (an toàn, không chèn thẳng vào lệnh)
-          IN_MODELS: ${{ inputs.models }}
-          IN_YEAR_FROM: ${{ inputs.year_from }}
-          IN_YEAR_TO: ${{ inputs.year_to }}
-          IN_LINKS: ${{ inputs.links }}
-          IN_MAX_PAGES: ${{ inputs.max_pages }}
-          IN_USE_BROWSER: ${{ inputs.use_browser }}
-          IN_DROP_UNKNOWN: ${{ inputs.drop_unknown_year }}
-          # Email nhận và tài khoản gửi lấy từ Settings → Secrets (bị ẩn hoàn toàn)
           MAIL_TO: ${{ secrets.MAIL_TO }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
+        run: python finder/run.py
+
+  # ---------- Chạy trên máy tính văn phòng (Windows) ----------
+  vanphong:
+    if: ${{ inputs.where == 'vanphong' }}
+    runs-on: [self-hosted, windows, vanphong]
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài thư viện
+        run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+      - name: Cài trình duyệt (chỉ khi cần)
+        if: ${{ inputs.use_browser }}
+        run: python -m playwright install chromium
+      - name: Tìm máy và gửi email
+        env:
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          IN_DELAY: "3"
         run: python finder/run.py
