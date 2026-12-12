@@ -4,7 +4,7 @@ import re
 import time
 import heapq
 import threading
-from urllib.parse import urljoin, urlparse, urldefrag, quote_plus, urlencode
+from urllib.parse import urljoin, urlparse, urldefrag, quote_plus, urlencode, unquote
 
 import requests
 from bs4 import BeautifulSoup
@@ -21,6 +21,11 @@ HEADERS = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9",
 KNOWN_SEARCH = {
     "pickles.com.au": "https://www.pickles.com.au/used/search/items?search={model}",
 }
+# Website không có ô tìm kiếm: bắt đầu từ các trang danh mục (host -> danh sách link)
+KNOWN_STARTS = {
+    "jencorp.net": ["https://www.jencorp.net/en/net/model/list.html?id=%s" % i for i in
+                    (1001, 1010, 1002, 1003, 1005, 115537, 115540, 115538, 1006, 1004, 1007)],
+}
 
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mov|css|js|ico|xml|docx?|xlsx?)(\?|$)", re.I)
 SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|account|privacy|terms|"
@@ -29,7 +34,7 @@ SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|acc
 PAGINATION = re.compile(r"([?&](page|p|pg|pagenum|offset|start)=\d+|/page/\d+|\bnext\b|›|»)", re.I)
 CATEGORY = re.compile(r"(search|result|listing|inventory|stock|equipment|machinery|machine|for-sale|forsale|"
                       r"used|catalog|lot|auction|excavator|roller|compactor|paver|loader|dozer|grader|"
-                      r"crane|truck|construction|earthmoving|lift|boom|bagger|walze)", re.I)
+                      r"crane|truck|construction|earthmoving|lift|boom|bagger|walze|list|category|categories|stock)", re.I)
 SEARCH_NAMES = ("q", "query", "search", "keyword", "keywords", "kw", "k", "s", "term", "searchtext",
                 "searchterm", "freetext", "text", "search_query", "searchquery")
 
@@ -159,6 +164,18 @@ def find_search_template(url, html):
     return None
 
 
+def make_title(model, head, text, fallback):
+    if model.core.search(head):
+        return fallback[:150]
+    m = model.core.search(text)  # tiêu đề trang không có model (vd "JEN AUCTION") -> lấy đoạn quanh model
+    if m:
+        before = text[max(0, m.start() - 40): m.start()]
+        before = before.split(" ", 1)[1] if " " in before and m.start() > 40 else before
+        after = text[m.end(): m.end() + 40].rsplit(" ", 1)[0]
+        return clean(before + text[m.start():m.end()] + after)[:150]
+    return fallback[:150]
+
+
 def year_ok(y, job):
     if y is None:
         return not job.opts.get("drop_unknown_year")
@@ -182,7 +199,8 @@ def analyse(job, url, html, models, depth, push, explore):
 
     model_links = 0
     for href, anchor in links:
-        href_words = re.sub(r"[-_/]+", " ", urlparse(href).path)
+        pu = urlparse(href)
+        href_words = re.sub(r"[-_/=&?]+", " ", unquote(pu.path + " " + pu.query))
         hit = next((m for m in models if m.in_link(anchor) or m.in_link(href_words)), None)
         if hit:
             y = re.search(r"\b%s\b" % ex.YEAR_RE, anchor + " " + href_words)
@@ -223,7 +241,7 @@ def analyse(job, url, html, models, depth, push, explore):
         job.seen_result_urls.add(url)
         job.results.append({
             "model": matched.name,
-            "title": (h1 or title)[:150],
+            "title": make_title(matched, head, text, h1 or title),
             "year": year or "?",
             "country": country,
             "price": ex.find_price(text),
@@ -273,6 +291,8 @@ def crawl_site(job, start_url, models):
     explore = True
     if "{model}" in start_url:
         starts, explore, st["mode"] = expand_templates(start_url, job), False, "link tìm kiếm"
+    elif host in KNOWN_STARTS:
+        starts, explore, st["mode"] = KNOWN_STARTS[host], False, "các trang danh mục của website"
     elif host in KNOWN_SEARCH:
         starts, explore, st["mode"] = expand_templates(KNOWN_SEARCH[host], job), False, "trang tìm kiếm của website"
     elif is_homepage(start_url):

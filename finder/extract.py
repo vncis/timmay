@@ -76,7 +76,7 @@ def clean_space(s):
 AUCTION_DOMAINS = ("pickles", "ritchiebros", "rbauction", "ironplanet", "grays", "sbauction",
                    "smithbroughton", "manheim", "lloydsauctions", "euroauctions", "troostwijk",
                    "bidspotter", "proxibid", "govdeals", "allsurplus", "purplewave", "auction",
-                   "hilco", "surplex", "klaravik", "vavato", "bva-auctions", "yahoo.co.jp", "aucnet")
+                   "hilco", "surplex", "jencorp", "klaravik", "vavato", "bva-auctions", "yahoo.co.jp", "aucnet")
 AUCTION_WORDS = re.compile(r"\b(current bid|place (a )?bid|bid now|bidding|lot\s*(no|#|number)|auction ends|"
                            r"closing|starting bid|reserve|buyer'?s premium|auction|đấu giá|オークション|入札)\b", re.I)
 
@@ -94,7 +94,9 @@ COUNTRIES = {
     "Úc": ["australia", "nsw", "new south wales", "queensland", "qld", "victoria", "vic",
            "western australia", "south australia", "tasmania", "northern territory", "sydney",
            "melbourne", "brisbane", "perth", "adelaide", "darwin"],
-    "Nhật Bản": ["japan", "tokyo", "osaka", "yokohama", "nagoya", "日本"],
+    "Nhật Bản": ["japan", "tokyo", "osaka", "yokohama", "nagoya", "日本", "chiba", "narita", "saitama", "kanagawa",
+                 "hokkaido", "fukuoka", "kobe", "hyogo", "aichi", "ibaraki", "tochigi", "gunma", "shizuoka",
+                 "hiroshima", "sendai", "miyagi", "niigata", "okayama", "kumamoto"],
     "Hàn Quốc": ["korea", "seoul", "busan", "incheon"],
     "Trung Quốc": ["china", "shanghai", "beijing", "guangzhou", "shenzhen"],
     "Mỹ": ["united states", "usa", "u.s.a", "texas", "california", "florida"],
@@ -141,7 +143,7 @@ TLD = {"au": "Úc", "jp": "Nhật Bản", "kr": "Hàn Quốc", "cn": "Trung Qu�
        "gr": "Hy Lạp", "ie": "Ireland", "sk": "Slovakia", "si": "Slovenia", "hr": "Croatia", "bg": "Bulgaria"}
 COUNTRY_TO_ISO = {v: k.upper() for k, v in TLD.items()}
 COUNTRY_TO_ISO["Anh"] = "GB"
-LOC_LABELS = (r"machine\s*location|item\s*location|location|located\s*(?:in|at)?|country|standort|"
+LOC_LABELS = (r"delivery\s*yard|yard|machine\s*location|item\s*location|location|located\s*(?:in|at)?|country|standort|"
               r"land|lieu|pays|locatie|ubicaci[óo]n|v[ịi]\s*tr[íi]|所在地|保管場所|위치")
 
 
@@ -156,12 +158,18 @@ def _match_country(s: str):
     return best[1] if best else None
 
 
+HOST_COUNTRY = {"jencorp.net": "Nhật Bản", "pickles.com.au": "Úc"}
+
+
 def find_country(url: str, text: str):
     for m in re.finditer(r"(?:%s)\s*[:\-]?\s*(.{0,60})" % LOC_LABELS, text, re.I):
         c = _match_country(m.group(1))
         if c:
             return c
     host = urlparse(url).netloc.lower()
+    for h, c in HOST_COUNTRY.items():
+        if host.endswith(h):
+            return c
     tld = host.rsplit(".", 1)[-1]
     if tld in TLD:
         return TLD[tld]
