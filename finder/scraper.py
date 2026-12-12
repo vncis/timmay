@@ -82,7 +82,10 @@ class Fetcher:
         if self._browser is None:
             from playwright.sync_api import sync_playwright
             self._pw = sync_playwright().start()
-            self._browser = self._pw.chromium.launch(headless=True)
+            try:  # trên máy văn phòng: dùng Chrome đã cài sẵn nếu có
+                self._browser = self._pw.chromium.launch(headless=True, channel="chrome")
+            except Exception:
+                self._browser = self._pw.chromium.launch(headless=True)
             self._ctx = self._browser.new_context(user_agent=UA, locale="en-US")
         page = self._ctx.new_page()
         try:

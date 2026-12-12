@@ -66,7 +66,7 @@ def main():
     opts = {
         "max_pages": max(5, min(500, to_int(env("IN_MAX_PAGES"), 60))),
         "max_depth": 3,
-        "delay": 2.0,
+        "delay": max(1.0, float(env("IN_DELAY") or 2)),
         "use_browser": env("IN_USE_BROWSER", "false").lower() == "true",
         "drop_unknown_year": env("IN_DROP_UNKNOWN", "false").lower() == "true",
     }
