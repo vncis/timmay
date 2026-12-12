@@ -203,7 +203,14 @@ def analyse(job, url, html, models, depth, push, explore):
         if where:
             matched = m
             break
-    is_listing = model_links >= 3 or (model_links >= 1 and where != "head")
+    # Trang chi tiết có bảng thông số "Year of manufacture: 2010", "Model: ..." ở phần đầu.
+    # Trang chi tiết thường kèm khối "máy tương tự" có link cùng model -> không được coi là trang danh sách.
+    detail_signals = bool(re.search(r"(?:%s)\s*[:\-]?\s*%s\b" % (ex.YEAR_LABELS, ex.YEAR_RE), text[:8000], re.I)) \
+        or bool(re.search(r"\b(model|modell|mod[eè]le|type)\s*:", text[:8000], re.I))
+    if where == "head":
+        is_listing = model_links >= 3 and not detail_signals
+    else:
+        is_listing = model_links >= 1
     if not matched or is_listing:
         return
     year = ex.find_year(text, head, matched.core)

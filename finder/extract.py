@@ -125,13 +125,20 @@ COUNTRIES = {
     "Hồng Kông": ["hong kong"],
     "Nam Phi": ["south africa"],
     "Việt Nam": ["vietnam", "viet nam", "việt nam"],
+    "Litva": ["lithuania", "kaunas", "vilnius"], "Latvia": ["latvia", "riga"], "Estonia": ["estonia", "tallinn"],
+    "Romania": ["romania"], "Hungary": ["hungary"], "Ukraine": ["ukraine", "kyiv", "kiev"],
+    "Thổ Nhĩ Kỳ": ["turkey", "türkiye", "istanbul"], "Bồ Đào Nha": ["portugal"], "Hy Lạp": ["greece"],
+    "Ireland": ["ireland"], "Slovakia": ["slovakia"], "Slovenia": ["slovenia"], "Croatia": ["croatia"],
+    "Bulgaria": ["bulgaria"], "Serbia": ["serbia"], "Ấn Độ": ["india"], "Ả Rập Xê Út": ["saudi arabia"],
 }
 TLD = {"au": "Úc", "jp": "Nhật Bản", "kr": "Hàn Quốc", "cn": "Trung Quốc", "nz": "New Zealand",
        "uk": "Anh", "de": "Đức", "nl": "Hà Lan", "be": "Bỉ", "fr": "Pháp", "it": "Ý", "es": "Tây Ban Nha",
        "pl": "Ba Lan", "se": "Thụy Điển", "dk": "Đan Mạch", "no": "Na Uy", "fi": "Phần Lan", "at": "Áo",
        "ch": "Thụy Sĩ", "cz": "Séc", "sg": "Singapore", "my": "Malaysia", "th": "Thái Lan",
        "id": "Indonesia", "ph": "Philippines", "ae": "UAE", "tw": "Đài Loan", "hk": "Hồng Kông",
-       "za": "Nam Phi", "ca": "Canada", "us": "Mỹ", "vn": "Việt Nam"}
+       "za": "Nam Phi", "ca": "Canada", "us": "Mỹ", "vn": "Việt Nam", "lt": "Litva", "lv": "Latvia",
+       "ee": "Estonia", "ro": "Romania", "hu": "Hungary", "ua": "Ukraine", "tr": "Thổ Nhĩ Kỳ", "pt": "Bồ Đào Nha",
+       "gr": "Hy Lạp", "ie": "Ireland", "sk": "Slovakia", "si": "Slovenia", "hr": "Croatia", "bg": "Bulgaria"}
 COUNTRY_TO_ISO = {v: k.upper() for k, v in TLD.items()}
 COUNTRY_TO_ISO["Anh"] = "GB"
 LOC_LABELS = (r"machine\s*location|item\s*location|location|located\s*(?:in|at)?|country|standort|"
@@ -140,11 +147,13 @@ LOC_LABELS = (r"machine\s*location|item\s*location|location|located\s*(?:in|at)?
 
 def _match_country(s: str):
     s = " " + s.lower() + " "
+    best = None
     for vn, keys in COUNTRIES.items():
         for k in keys:
-            if re.search(r"(?<![a-z])" + re.escape(k) + r"(?![a-z])", s):
-                return vn
-    return None
+            m = re.search(r"(?<![a-z])" + re.escape(k) + r"(?![a-z])", s)
+            if m and (best is None or m.start() < best[0]):
+                best = (m.start(), vn)
+    return best[1] if best else None
 
 
 def find_country(url: str, text: str):
