@@ -65,3 +65,30 @@ Nếu để trống ô link, chương trình dùng file `links.txt` trong kho.
 - Mỗi website ghi thông tin một kiểu nên có lúc một cột bị trống. Khi đó anh mở link để xem trực tiếp.
 - "Nước" là nơi máy đang nằm, không phải nước sản xuất. Cột SĐT chỉ lấy số **di động**; các sàn đấu giá thường chỉ để số tổng đài.
 - Mỗi lần chỉ chạy một lượt tìm. Bấm thêm thì lượt sau xếp hàng chờ. Kho Public chạy GitHub Actions miễn phí.
+
+---
+
+## 9. Chạy trên máy tính văn phòng (khi sàn chặn máy chủ GitHub — lỗi 403)
+
+Trên trang Tìm Máy chọn **🖥️ Máy văn phòng** → GitHub chuyển việc quét về máy tính Windows ở văn phòng, đi ra từ mạng Việt Nam như một người duyệt web bình thường (chậm, 3 giây/trang). Kết quả vẫn gửi về email như cũ. Không bảo đảm mọi sàn đều mở được, nhưng nhiều sàn chỉ chặn máy chủ chứ không chặn mạng văn phòng.
+
+**Cài một lần trên máy tính văn phòng (khoảng 15 phút):**
+
+1. **Cài Python cho mọi người dùng**: tải Python 3.12 tại https://www.python.org/downloads/ → chạy file cài → tick **Add python.exe to PATH** → chọn **Customize installation** → Next → tick **Install Python for all users** → Install.
+2. **Bảo vệ kho**: vào kho → **Settings → Actions → General** → mục *Fork pull request workflows from outside collaborators* chọn **Require approval for all external contributors** → Save. (Để người lạ không thể chạy code trên máy anh.)
+3. **Thêm máy văn phòng**: vào kho → **Settings → Actions → Runners → New self-hosted runner** → chọn **Windows**, **x64**.
+4. Mở **PowerShell (Run as administrator)**, gõ `mkdir C:\actions-runner; cd C:\actions-runner`, rồi lần lượt dán các lệnh trong phần **Download** và **Configure** mà GitHub hiện ra.
+5. Khi lệnh `config.cmd` hỏi:
+   - *Enter the name of runner group*: bấm Enter
+   - *Enter the name of runner*: gõ `vanphong` → Enter
+   - *Enter any additional labels*: gõ **`vanphong`** → Enter  ← bắt buộc đúng chữ này
+   - *Enter name of work folder*: bấm Enter
+   - *Would you like to run the runner as service?*: gõ **Y** → Enter (để tự chạy mỗi khi bật máy)
+   - *User account to use for the service*: bấm Enter
+6. Quay lại trang **Runners** → thấy máy `vanphong` trạng thái **Idle** (màu xanh) là xong.
+
+**Dùng hằng ngày:** chỉ cần máy tính văn phòng bật và có mạng (có thể khoá màn hình, không cần mở chương trình nào). Nếu máy tắt, yêu cầu sẽ nằm chờ đến khi máy bật lại.
+
+**Tuỳ chọn:** muốn trang Tìm Máy báo trước "máy văn phòng đang tắt", sửa token (mục 5) → thêm quyền **Administration: Read-only**.
+
+**Gỡ bỏ:** PowerShell (admin) → `cd C:\actions-runner` → `.\config.cmd remove` → dán mã GitHub đưa ra ở trang Runners.

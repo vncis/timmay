@@ -47,6 +47,11 @@
   a { color:#0b62c4; }
   .small { font-size:13px; color:#6a7480; }
   [hidden] { display:none !important; }
+  .seg { display:flex; gap:8px; }
+  .seg label { flex:1; margin:0; font-weight:600; font-size:15px; }
+  .seg input { display:none; }
+  .seg span { display:block; text-align:center; padding:12px 6px; border:1px solid var(--line); border-radius:10px; background:#fbfcfd; }
+  .seg input:checked + span { background:var(--blue); color:#fff; border-color:var(--blue); }
 </style>
 </head>
 <body>
@@ -81,6 +86,13 @@
     placeholder="https://www.ten-website.com.au/search?q={model}"></textarea>
   <label class="filebtn">📄 Chọn file .txt chứa link<input type="file" id="file" accept=".txt,text/plain"></label>
   <label class="check"><input type="checkbox" id="remember" checked> Nhớ danh sách link trên điện thoại này</label>
+
+  <label>Chạy trên</label>
+  <div class="seg">
+    <label><input type="radio" name="where" value="github" checked><span>☁️ Máy chủ GitHub</span></label>
+    <label><input type="radio" name="where" value="vanphong"><span>🖥️ Máy văn phòng</span></label>
+  </div>
+  <p class="small" id="whereHint" style="margin:6px 0 0"></p>
 
   <details>
     <summary>Tuỳ chọn nâng cao</summary>
@@ -173,6 +185,14 @@ $("#f").onsubmit = async e => {
   if ($("#remember").checked) store.set("tm_links", links);
   if (links.length > 60000) { note("Danh sách link quá dài, hãy chia nhỏ hoặc đưa vào links.txt.", "err"); return; }
   $("#go").disabled = true; $("#go").textContent = "Đang gửi yêu cầu...";
+  if (whereVal() === "vanphong") {
+    const st = await runnerStatus();
+    if (st === "offline" || st === "none") {
+      note(st === "none" ? "Chưa cài máy văn phòng (xem README mục 9)." :
+        "Máy văn phòng đang tắt hoặc mất mạng. Yêu cầu sẽ chờ đến khi máy bật lại — hoặc chọn Máy chủ GitHub.", "err");
+      if (st === "none") { $("#go").disabled = false; $("#go").textContent = "TÌM MÁY"; return; }
+    }
+  }
   try {
     const repo = await gh("");
     await gh("/actions/workflows/" + WF + "/dispatches", { method:"POST", body: JSON.stringify({
@@ -184,10 +204,12 @@ $("#f").onsubmit = async e => {
         links,
         max_pages: $("#maxp").value || "60",
         use_browser: $("#browser").checked,
-        drop_unknown_year: $("#dropy").checked
+        drop_unknown_year: $("#dropy").checked,
+        where: whereVal()
       }
     })});
-    note("✅ Đã bắt đầu tìm. Thường mất 2–15 phút tuỳ số website; khi xong, bảng kết quả sẽ về email.", "ok");
+    if (!$("#note .err")) note("✅ Đã bắt đầu tìm" + (whereVal() === "vanphong" ? " trên máy văn phòng" : "") +
+      ". Thường mất 2–15 phút tuỳ số website; khi xong, bảng kết quả sẽ về email.", "ok");
     setTimeout(loadRuns, 4000);
   } catch (err) {
     note("Không gửi được yêu cầu: " + esc(err.message), "err");
@@ -195,6 +217,24 @@ $("#f").onsubmit = async e => {
     $("#go").disabled = false; $("#go").textContent = "TÌM MÁY";
   }
 };
+
+function whereVal() { return (document.querySelector('input[name=where]:checked') || {}).value || "github"; }
+function whereHint() {
+  $("#whereHint").textContent = whereVal() === "vanphong"
+    ? "Máy tính văn phòng phải đang bật và nối mạng. Dùng khi website chặn máy chủ GitHub (lỗi 403)."
+    : "Không cần bật máy tính. Một số sàn đấu giá chặn cách này (lỗi 403).";
+  store.set("tm_where", whereVal());
+}
+document.querySelectorAll('input[name=where]').forEach(r => { r.checked = r.value === (store.get("tm_where") || "github"); r.onchange = whereHint; });
+whereHint();
+
+async function runnerStatus() {
+  try {
+    const d = await gh("/actions/runners");
+    const r = d.runners.find(x => x.labels.some(l => l.name === "vanphong"));
+    return r ? r.status : "none";
+  } catch { return "unknown"; }
+}
 
 let pollTimer;
 async function loadRuns() {
