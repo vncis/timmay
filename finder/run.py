@@ -32,7 +32,26 @@ def to_int(v, default):
         return default
 
 
+def check_secrets():
+    missing = [k for k in ("MAIL_TO", "SMTP_HOST", "SMTP_USER", "SMTP_PASS") if not os.environ.get(k, "").strip()]
+    if missing:
+        print("LỖI: Chưa tạo secret: %s" % ", ".join(missing))
+        print("Vào Settings → Secrets and variables → Actions → New repository secret để tạo.")
+        sys.exit(1)
+
+
+def summarize_errors(log):
+    kinds = {}
+    for line in log:
+        if "✖" in line:
+            m = re.search(r"HTTP (\d{3})", line)
+            k = "HTTP %s" % m.group(1) if m else ("hết thời gian chờ" if "timed out" in line.lower() else "khác")
+            kinds[k] = kinds.get(k, 0) + 1
+    return ", ".join("%d lỗi %s" % (v, k) for k, v in kinds.items())
+
+
 def main():
+    check_secrets()
     env = os.environ.get
     links_text = env("IN_LINKS", "")
     if not links_text.strip():  # không dán link -> dùng file links.txt trong kho
@@ -58,12 +77,25 @@ def main():
     job = scraper.Job(urls, models, yf, yt, opts)
     print("Bắt đầu: %d website, %d model" % (len(urls), len(models)))
     scraper.run_job(job)
-    errors = sum(1 for l in job.log if "✖" in l)
-    stats = "đã đọc %d trang, %d lỗi tải trang" % (job.pages_done, errors)
+    err = summarize_errors(job.log)
+    stats = "đã đọc %d trang" % job.pages_done + ("; " + err if err else "")
     print("Xong: %d kết quả, %s" % (len(job.results), stats))
+    if job.pages_done == 0:
+        print("GỢI Ý: Không đọc được trang nào. Website có thể chặn máy chủ hoặc cần bật 'Dùng trình duyệt thật'.")
 
     criteria = "Model: %s | Năm: %d–%d | %d website" % (", ".join(models), yf, yt, len(urls))
-    mailer.send_results(job.results, criteria, stats)
+    try:
+        mailer.send_results(job.results, criteria, stats)
+    except Exception as e:
+        name = type(e).__name__
+        print("LỖI GỬI EMAIL (%s)." % name)
+        if "Authentication" in name:
+            print("→ Sai SMTP_USER hoặc SMTP_PASS. Với Gmail phải dùng Mật khẩu ứng dụng 16 ký tự, viết liền không dấu cách.")
+        elif "gaierror" in name or "Connect" in name or "timeout" in str(e).lower():
+            print("→ Sai SMTP_HOST hoặc SMTP_PORT (Gmail: smtp.gmail.com / 587).")
+        else:
+            print("→ Chi tiết: %s" % str(e)[:200])
+        sys.exit(1)
     print("Đã gửi email.")
 
 
