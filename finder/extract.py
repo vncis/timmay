@@ -220,3 +220,40 @@ def find_mobiles(text: str, tel_links, country_vn: str):
             if raw not in out:
                 out.append(raw)
     return out[:3]
+
+
+# ---------------------------------------------------------------- model có hãng
+BRANDS = {"cat", "caterpillar", "jcb", "case", "hamm", "bomag", "genie", "jlg", "komatsu", "hitachi", "kobelco",
+          "dynapac", "ammann", "vogele", "vögele", "volvo", "sakai", "kubota", "yanmar", "doosan", "develon", "hyundai",
+          "liebherr", "terex", "skyjack", "haulotte", "manitou", "bobcat", "takeuchi", "sumitomo", "kato", "tadano",
+          "xcmg", "sany", "wirtgen", "deere", "mitsubishi", "isuzu", "hino", "vibromax", "sta", "furukawa", "airman",
+          "mecalac", "wacker", "neuson", "atlas", "copco", "nifty", "snorkel", "aichi", "dieci", "merlo"}
+
+
+class Model:
+    """'GENIE S125' -> hãng 'GENIE' (kiểm tra có trong trang) + mã 'S125' (khớp chính)."""
+
+    def __init__(self, text):
+        self.name = text.strip()
+        toks = self.name.split()
+        brand_toks = []
+        while len(toks) > 1 and toks[0].isalpha() and (toks[0].lower() in BRANDS or len(toks[0]) >= 4) \
+                and any(ch.isdigit() for ch in "".join(toks[1:])):
+            brand_toks.append(toks.pop(0))
+        self.core = model_pattern(" ".join(toks))
+        self.brand = re.compile(r"(?<![a-z])" + r"\s?".join(map(re.escape, brand_toks)) + r"(?![a-z])", re.I) \
+            if brand_toks else None
+
+    def ok(self):
+        return self.core is not None
+
+    def in_link(self, s):
+        return bool(self.core.search(s))
+
+    def in_page(self, head, text):
+        hit_head = self.core.search(head)
+        if not hit_head and not self.core.search(text[:6000]):
+            return None
+        if self.brand and not (self.brand.search(head) or self.brand.search(text[:20000])):
+            return None
+        return "head" if hit_head else "text"

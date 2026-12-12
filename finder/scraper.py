@@ -4,45 +4,57 @@ import re
 import time
 import heapq
 import threading
-from urllib.parse import urljoin, urlparse, urldefrag, quote_plus
-from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urljoin, urlparse, urldefrag, quote_plus, urlencode
 
 import requests
 from bs4 import BeautifulSoup
+from concurrent.futures import ThreadPoolExecutor
 
 import extract as ex
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-HEADERS = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
+      "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+HEADERS = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9",
+           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+# Trang tìm kiếm đã kiểm tra của một số website (host -> link mẫu)
+KNOWN_SEARCH = {
+    "pickles.com.au": "https://www.pickles.com.au/used/search/items?search={model}",
+}
 
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mov|css|js|ico|xml|docx?|xlsx?)(\?|$)", re.I)
 SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|account|privacy|terms|"
-                       r"cookie|facebook\.com|twitter|linkedin|instagram|youtube|mailto:|javascript:|tel:)", re.I)
-PAGINATION = re.compile(r"([?&](page|p|pg|pagenum|offset|start)=\d+|/page/\d+|next|›|»|trang)", re.I)
+                       r"cookie|facebook\.com|twitter|linkedin|instagram|youtube|mailto:|javascript:|tel:|"
+                       r"careers|about-us|contact|news|blog|faq|help)", re.I)
+PAGINATION = re.compile(r"([?&](page|p|pg|pagenum|offset|start)=\d+|/page/\d+|\bnext\b|›|»)", re.I)
 CATEGORY = re.compile(r"(search|result|listing|inventory|stock|equipment|machinery|machine|for-sale|forsale|"
                       r"used|catalog|lot|auction|excavator|roller|compactor|paver|loader|dozer|grader|"
-                      r"crane|truck|construction|earthmoving|bagger|walze)", re.I)
+                      r"crane|truck|construction|earthmoving|lift|boom|bagger|walze)", re.I)
+SEARCH_NAMES = ("q", "query", "search", "keyword", "keywords", "kw", "k", "s", "term", "searchtext",
+                "searchterm", "freetext", "text", "search_query", "searchquery")
+
+
+class FetchError(Exception):
+    def __init__(self, status, retry_after=None):
+        super().__init__("HTTP %s" % status)
+        self.status, self.retry_after = status, retry_after
 
 
 class Job:
-    """Trạng thái một lượt tìm kiếm (để giao diện hiển thị tiến độ)."""
-
     def __init__(self, urls, models, year_from, year_to, opts):
         self.urls, self.models = urls, models
         self.year_from, self.year_to = year_from, year_to
         self.opts = opts
         self.results, self.log = [], []
         self.pages_done = 0
+        self.site_stats = {}
         self.done = False
-        self.email_status = ""
         self.lock = threading.Lock()
         self.seen_result_urls = set()
 
     def say(self, msg):
         with self.lock:
             self.log.append(time.strftime("%H:%M:%S ") + msg)
-            self.log = self.log[-300:]
 
 
 # ------------------------------------------------------------------ tải trang
@@ -57,10 +69,13 @@ class Fetcher:
         if self.use_browser:
             return self._get_browser(url)
         r = self.session.get(url, timeout=25, allow_redirects=True)
-        ctype = r.headers.get("content-type", "")
-        if r.status_code >= 400 or "html" not in ctype.lower():
-            raise RuntimeError("HTTP %s %s" % (r.status_code, ctype[:30]))
-        r.encoding = r.apparent_encoding if not r.encoding or r.encoding.lower() == "iso-8859-1" else r.encoding
+        if r.status_code >= 400:
+            ra = r.headers.get("Retry-After", "")
+            raise FetchError(r.status_code, int(ra) if ra.isdigit() else None)
+        if "html" not in r.headers.get("content-type", "html").lower():
+            raise FetchError("không phải trang web")
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
         return r.url, r.text
 
     def _get_browser(self, url):
@@ -71,7 +86,9 @@ class Fetcher:
             self._ctx = self._browser.new_context(user_agent=UA, locale="en-US")
         page = self._ctx.new_page()
         try:
-            page.goto(url, timeout=45000, wait_until="domcontentloaded")
+            resp = page.goto(url, timeout=45000, wait_until="domcontentloaded")
+            if resp and resp.status >= 400:
+                raise FetchError(resp.status)
             try:
                 page.wait_for_load_state("networkidle", timeout=8000)
             except Exception:
@@ -89,17 +106,54 @@ class Fetcher:
             pass
 
 
-# ------------------------------------------------------------------ phân tích trang
-def page_text(soup):
-    for t in soup(["script", "style", "noscript", "svg", "iframe"]):
-        t.decompose()
-    return re.sub(r"\s+", " ", soup.get_text(" ")).strip()
+# ------------------------------------------------------------------ tiện ích
+def clean(s):
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+def bare_host(u):
+    h = urlparse(u).netloc.lower()
+    return h[4:] if h.startswith("www.") else h
 
 
 def same_site(a, b):
-    ha, hb = urlparse(a).netloc.lower(), urlparse(b).netloc.lower()
-    strip = lambda h: h[4:] if h.startswith("www.") else h
-    return strip(ha) == strip(hb)
+    return bare_host(a) == bare_host(b)
+
+
+def is_homepage(u):
+    path = urlparse(u).path.strip("/")
+    return path == "" or re.fullmatch(r"[a-z]{2}(-[a-z]{2})?", path, re.I) is not None
+
+
+def find_search_template(url, html):
+    """Tìm ô tìm kiếm (form GET) trên trang chủ -> link mẫu chứa {model}."""
+    soup = BeautifulSoup(html, "lxml")
+    for form in soup.find_all("form"):
+        if (form.get("method") or "get").lower() != "get":
+            continue
+        field = None
+        for inp in form.find_all("input"):
+            name = (inp.get("name") or "").strip()
+            typ = (inp.get("type") or "text").lower()
+            if not name:
+                continue
+            if typ == "search" or (typ == "text" and name.lower() in SEARCH_NAMES):
+                field = name
+                break
+        if not field:
+            continue
+        params = []
+        for inp in form.find_all("input"):
+            n, t = inp.get("name"), (inp.get("type") or "text").lower()
+            if n and n != field and t == "hidden":
+                params.append((n, inp.get("value", "")))
+        action = urljoin(url, form.get("action") or url)
+        if not same_site(action, url):
+            continue
+        qs = urlencode(params + [(field, "MODELX")])
+        sep = "&" if "?" in action else "?"
+        return (action + sep + qs).replace("MODELX", "{model}")
+    return None
 
 
 def year_ok(y, job):
@@ -108,7 +162,8 @@ def year_ok(y, job):
     return job.year_from <= y <= job.year_to
 
 
-def analyse(job, url, html, model_res, depth, push):
+# ------------------------------------------------------------------ phân tích trang
+def analyse(job, url, html, models, depth, push, explore):
     soup = BeautifulSoup(html, "lxml")
     title = clean(soup.title.get_text()) if soup.title else ""
     h1 = clean(soup.find("h1").get_text()) if soup.find("h1") else ""
@@ -118,35 +173,37 @@ def analyse(job, url, html, model_res, depth, push):
         href = urldefrag(urljoin(url, a["href"]))[0]
         if href.startswith("http") and same_site(href, url) and not SKIP_EXT.search(href) and not SKIP_PATH.search(href):
             links.append((href, clean(a.get_text(" "))[:200]))
-    text = page_text(soup)
+    for t in soup(["script", "style", "noscript", "svg", "iframe"]):
+        t.decompose()
+    text = clean(soup.get_text(" "))
 
-    # Liên kết dẫn tới máy đúng model -> ưu tiên quét
     model_links = 0
     for href, anchor in links:
-        hit = next((m for m, r in model_res if r.search(anchor) or r.search(href.replace("-", " ").replace("_", " "))), None)
+        href_words = re.sub(r"[-_/]+", " ", urlparse(href).path)
+        hit = next((m for m in models if m.in_link(anchor) or m.in_link(href_words)), None)
         if hit:
-            y = re.search(r"\b%s\b" % ex.YEAR_RE, anchor)
+            y = re.search(r"\b%s\b" % ex.YEAR_RE, anchor + " " + href_words)
             if y and not (job.year_from <= int(y.group(1)) <= job.year_to):
-                continue  # năm ghi ngay trên tiêu đề nằm ngoài khoảng -> bỏ
+                continue
             model_links += 1
             push(href, depth + 1, 0)
         elif depth < job.opts["max_depth"]:
             if PAGINATION.search(href) or PAGINATION.search(anchor):
                 push(href, depth + 1, 1)
-            elif CATEGORY.search(href) or CATEGORY.search(anchor):
+            elif explore and (CATEGORY.search(href) or CATEGORY.search(anchor)):
                 push(href, depth + 1, 2)
 
-    # Trang này có phải trang chi tiết của máy cần tìm?
     head = title + " " + h1
-    matched = next((m for m, r in model_res if r.search(head)), None)
-    # Trang danh sách: nhiều link tới máy, hoặc model chỉ xuất hiện trong link chứ không ở tiêu đề trang
-    is_listing = model_links >= 3 or (model_links >= 1 and not matched)
-    if not matched and not is_listing:
-        matched = next((m for m, r in model_res if r.search(text[:6000])), None)
+    matched, where = None, None
+    for m in models:
+        where = m.in_page(head, text)
+        if where:
+            matched = m
+            break
+    is_listing = model_links >= 3 or (model_links >= 1 and where != "head")
     if not matched or is_listing:
         return
-    r = dict(model_res)[matched]
-    year = ex.find_year(text, head, r)
+    year = ex.find_year(text, head, matched.core)
     if not year_ok(year, job):
         return
     country = ex.find_country(url, text)
@@ -155,7 +212,7 @@ def analyse(job, url, html, model_res, depth, push):
             return
         job.seen_result_urls.add(url)
         job.results.append({
-            "model": matched,
+            "model": matched.name,
             "title": (h1 or title)[:150],
             "year": year or "?",
             "country": country,
@@ -163,64 +220,108 @@ def analyse(job, url, html, model_res, depth, push):
             "type": ex.seller_type(url, text),
             "mobile": ", ".join(ex.find_mobiles(text, tel_links, country)),
             "url": url,
-            "site": urlparse(url).netloc.replace("www.", ""),
+            "site": bare_host(url),
         })
-    job.say("✔ Tìm thấy: %s — %s" % (matched, url))
-
-
-def clean(s):
-    return re.sub(r"\s+", " ", s or "").strip()
 
 
 # ------------------------------------------------------------------ quét một website
-def crawl_site(job, start_url, model_res):
+def crawl_site(job, start_url, models):
+    host = bare_host(start_url)
+    st = {"pages": 0, "errors": {}, "note": "", "mode": ""}
+    with job.lock:
+        job.site_stats[start_url] = st
     fetcher = Fetcher(job.opts.get("use_browser"))
     queue, seen, counter = [], set(), [0]
+    delay = job.opts.get("delay", 2.0)
+    limited = [0]
 
     def push(u, depth, prio):
-        if u not in seen and len(seen) < job.opts["max_pages"] * 6:
+        if u not in seen and len(seen) < job.opts["max_pages"] * 8:
             seen.add(u)
             counter[0] += 1
             heapq.heappush(queue, (prio, depth, counter[0], u))
 
-    for u in expand_templates(start_url, job):
+    def fetch(url):
+        """Tải trang; gặp 429/503 thì chờ rồi thử lại một lần."""
+        for attempt in range(2):
+            try:
+                return fetcher.get(url)
+            except FetchError as e:
+                if e.status in (429, 503) and attempt == 0:
+                    limited[0] += 1
+                    time.sleep(min(e.retry_after or 20, 60))
+                    continue
+                raise
+
+    def err(e):
+        k = "HTTP %s" % e.status if isinstance(e, FetchError) else (
+            "hết thời gian chờ" if "timed out" in str(e).lower() else "không kết nối được")
+        st["errors"][k] = st["errors"].get(k, 0) + 1
+        job.say("✖ %s" % k)
+
+    # 1) Xác định điểm bắt đầu: link mẫu {model} > trang tìm kiếm đã biết > ô tìm kiếm trên trang chủ > quét dò
+    explore = True
+    if "{model}" in start_url:
+        starts, explore, st["mode"] = expand_templates(start_url, job), False, "link tìm kiếm"
+    elif host in KNOWN_SEARCH:
+        starts, explore, st["mode"] = expand_templates(KNOWN_SEARCH[host], job), False, "trang tìm kiếm của website"
+    elif is_homepage(start_url):
+        starts = [start_url]
+        try:
+            final, html = fetch(start_url)
+            st["pages"] += 1
+            tpl = find_search_template(final, html)
+            if tpl:
+                starts, explore, st["mode"] = expand_templates(tpl, job), False, "ô tìm kiếm trên trang chủ"
+            else:
+                st["mode"] = "dò từ trang chủ"
+        except Exception as e:
+            err(e)
+            st["note"] = "Không mở được trang chủ"
+    else:
+        starts, st["mode"] = [start_url], "dò từ link đã cho"
+    for u in starts:
         push(u, 0, 0)
+
     fetched = 0
-    host = urlparse(start_url).netloc
-    job.say("→ Bắt đầu quét %s" % host)
     try:
         while queue and fetched < job.opts["max_pages"]:
-            prio, depth, _, url = heapq.heappop(queue)
+            if limited[0] >= 3:
+                st["note"] = "Website giới hạn truy cập (429) — đã dừng để tránh bị chặn"
+                break
+            _, depth, _, url = heapq.heappop(queue)
             try:
-                final, html = fetcher.get(url)
+                final, html = fetch(url)
             except Exception as e:
-                job.say("  ✖ Lỗi tải %s (%s)" % (url[:90], str(e)[:60]))
+                err(e)
                 continue
             fetched += 1
+            st["pages"] += 1
             with job.lock:
                 job.pages_done += 1
             try:
-                analyse(job, final, html, model_res, depth, push)
+                analyse(job, final, html, models, depth, push, explore)
             except Exception as e:
-                job.say("  ✖ Lỗi phân tích %s (%s)" % (url[:90], str(e)[:60]))
-            time.sleep(job.opts.get("delay", 1.0))
+                job.say("✖ lỗi phân tích (%s)" % type(e).__name__)
+            time.sleep(delay)
     finally:
         fetcher.close()
-    job.say("■ Xong %s: đã đọc %d trang" % (host, fetched))
+    if not st["note"] and fetched == 0 and st["errors"]:
+        st["note"] = "Website chặn hoặc không truy cập được"
 
 
 def expand_templates(url, job):
-    """Cho phép link mẫu: https://site.com/search?q={model}&yf={year_from}&yt={year_to}"""
+    url = url.replace("{year_from}", str(job.year_from)).replace("{year_to}", str(job.year_to))
     if "{model}" not in url:
-        return [url.replace("{year_from}", str(job.year_from)).replace("{year_to}", str(job.year_to))]
-    return [url.replace("{model}", quote_plus(m)).replace("{year_from}", str(job.year_from))
-            .replace("{year_to}", str(job.year_to)) for m in job.models]
+        return [url]
+    return [url.replace("{model}", quote_plus(m)) for m in job.models]
 
 
 def run_job(job):
-    model_res = [(m, ex.model_pattern(m)) for m in job.models if ex.model_pattern(m)]
+    models = [m for m in (ex.Model(x) for x in job.models) if m.ok()]
     workers = 2 if job.opts.get("use_browser") else min(6, max(1, len(job.urls)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        list(pool.map(lambda u: crawl_site(job, u, model_res), job.urls))
+        list(pool.map(lambda u: crawl_site(job, u, models), job.urls))
+    for url, st in job.site_stats.items():
+        st["found"] = sum(1 for r in job.results if r["site"] == bare_host(url))
     job.results.sort(key=lambda r: (r["model"], -(r["year"] if isinstance(r["year"], int) else 0)))
-    job.say("HOÀN TẤT: %d máy phù hợp, %d trang đã đọc." % (len(job.results), job.pages_done))

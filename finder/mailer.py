@@ -19,7 +19,7 @@ def rows(results):
         yield [i, r["model"], r["title"], r["year"], r["country"], r["price"], r["type"], r["mobile"], r["site"], r["url"]]
 
 
-def build_excel(results, criteria):
+def build_excel(results, criteria, site_stats=None):
     wb = Workbook()
     ws = wb.active
     ws.title = "Kết quả tìm máy"
@@ -39,12 +39,29 @@ def build_excel(results, criteria):
         c.font = Font(color="0563C1", underline="single")
     ws.freeze_panes = "A3"
     ws.auto_filter.ref = "A2:%s%d" % (get_column_letter(len(COLUMNS)), ws.max_row)
+    if site_stats:
+        ws2 = wb.create_sheet("Báo cáo website")
+        ws2.append([c for c, _ in SITE_COLS])
+        for i, (_, w) in enumerate(SITE_COLS, 1):
+            ws2.cell(row=1, column=i).font = Font(bold=True)
+            ws2.column_dimensions[get_column_letter(i)].width = w
+        for r in site_rows(site_stats):
+            ws2.append(r)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def build_html(results, criteria):
+def site_rows(site_stats):
+    for url, st in (site_stats or {}).items():
+        errs = ", ".join("%d %s" % (v, k) for k, v in st.get("errors", {}).items())
+        yield [url, st.get("mode", ""), st.get("pages", 0), st.get("found", 0), errs, st.get("note", "")]
+
+
+SITE_COLS = [("Website", 40), ("Cách tìm", 24), ("Trang đã đọc", 12), ("Máy tìm thấy", 12), ("Lỗi", 24), ("Ghi chú", 45)]
+
+
+def build_html(results, criteria, site_stats=None):
     th = "".join('<th style="background:#1F4E79;color:#fff;padding:6px;border:1px solid #ccc">%s</th>' % c
                  for c, _ in COLUMNS)
     trs = []
@@ -54,12 +71,18 @@ def build_html(results, criteria):
         trs.append("<tr>" + "".join('<td style="padding:5px;border:1px solid #ccc">%s</td>' % c for c in cells) + "</tr>")
     if not trs:
         trs = ['<tr><td colspan="%d" style="padding:8px">Không tìm thấy máy phù hợp.</td></tr>' % len(COLUMNS)]
+    srows = "".join("<tr>" + "".join('<td style="padding:4px;border:1px solid #ddd">%s</td>' % escape(str(c)) for c in r) + "</tr>"
+                    for r in site_rows(site_stats))
+    sth = "".join('<th style="background:#555;color:#fff;padding:5px;border:1px solid #ccc">%s</th>' % c for c, _ in SITE_COLS)
+    report = ('<p style="margin-top:22px"><b>Báo cáo từng website</b></p><table style="border-collapse:collapse;font-size:12px">'
+              '<tr>%s</tr>%s</table>' % (sth, srows)) if srows else ""
     return ('<div style="font-family:Arial,sans-serif;font-size:13px"><p><b>%s</b></p>'
             '<table style="border-collapse:collapse">%s%s</table>'
-            '<p style="color:#777">File Excel đính kèm có cùng danh sách.</p></div>') % (escape(criteria), "<tr>%s</tr>" % th, "".join(trs))
+            '<p style="color:#777">File Excel đính kèm có cùng danh sách.</p>%s</div>') % (
+        escape(criteria), "<tr>%s</tr>" % th, "".join(trs), report)
 
 
-def send_results(results, criteria, stats=""):
+def send_results(results, criteria, stats="", site_stats=None):
     """Gửi kết quả. Người nhận CHỈ lấy từ GitHub Secret MAIL_TO — không có trong code, không nhận từ giao diện."""
     to_addr = os.environ["MAIL_TO"]
     host = os.environ["SMTP_HOST"]
@@ -70,8 +93,8 @@ def send_results(results, criteria, stats=""):
     msg["From"] = "Tim May <%s>" % user
     msg["To"] = to_addr
     msg.set_content("Danh sách máy tìm được ở file Excel đính kèm.")
-    msg.add_alternative(build_html(results, criteria + (" | " + stats if stats else "")), subtype="html")
-    msg.add_attachment(build_excel(results, criteria), maintype="application",
+    msg.add_alternative(build_html(results, criteria + (" | " + stats if stats else ""), site_stats), subtype="html")
+    msg.add_attachment(build_excel(results, criteria, site_stats), maintype="application",
                        subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename="ket_qua_tim_may.xlsx")
     if port == 465:
         server = smtplib.SMTP_SSL(host, port, timeout=30)

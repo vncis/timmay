@@ -66,7 +66,7 @@ def main():
     opts = {
         "max_pages": max(5, min(500, to_int(env("IN_MAX_PAGES"), 60))),
         "max_depth": 3,
-        "delay": 1.0,
+        "delay": 2.0,
         "use_browser": env("IN_USE_BROWSER", "false").lower() == "true",
         "drop_unknown_year": env("IN_DROP_UNKNOWN", "false").lower() == "true",
     }
@@ -85,7 +85,7 @@ def main():
 
     criteria = "Model: %s | Năm: %d–%d | %d website" % (", ".join(models), yf, yt, len(urls))
     try:
-        mailer.send_results(job.results, criteria, stats)
+        mailer.send_results(job.results, criteria, stats, job.site_stats)
     except Exception as e:
         name = type(e).__name__
         print("LỖI GỬI EMAIL (%s)." % name)
