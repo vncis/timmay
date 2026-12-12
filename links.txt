@@ -1,0 +1,7 @@
+# Danh sách link mặc định — dùng khi anh để trống ô link trên trang Tìm Máy.
+# Mỗi dòng một link. Dòng bắt đầu bằng # bị bỏ qua.
+# {model} sẽ được thay bằng từng model anh nhập, {year_from} {year_to} thay bằng năm.
+# Cách lấy: vào website, tìm thử một model (vd HD12), copy link trên thanh địa chỉ, thay HD12 bằng {model}.
+#
+# https://www.ten-website.com.au/search?q={model}
+# https://www.ten-san-dau-gia.com/construction-equipment
