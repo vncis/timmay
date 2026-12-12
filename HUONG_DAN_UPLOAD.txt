@@ -1,0 +1,26 @@
+CÁCH TẢI FILE LÊN GITHUB TỪNG ĐỢT (khi kéo cả thư mục bị lỗi HTTP 400)
+Làm trên trình duyệt máy tính, trong kho github.com/vncis/timmay
+
+ĐỢT 1 - các file ngoài cùng
+  1. Bấm "Add file" -> "Upload files"
+  2. Kéo vào CÁC FILE (không kéo thư mục): index.html, icon.png, links.txt,
+     requirements.txt, README.md, HUONG_DAN_UPLOAD.txt
+  3. Bấm "Commit changes"
+
+ĐỢT 2 - thư mục finder
+  1. Bấm "Add file" -> "Create new file"
+  2. Ô tên file gõ:  finder/ghichu.txt      (gõ dấu / thì GitHub tự tạo thư mục)
+     Nội dung gõ đại một chữ, ví dụ: ok
+  3. Bấm "Commit changes"
+  4. Bấm vào thư mục "finder" vừa tạo -> "Add file" -> "Upload files"
+  5. Kéo vào 4 file: extract.py, scraper.py, mailer.py, run.py -> "Commit changes"
+
+ĐỢT 3 - file chạy tự động (workflow)
+  1. Quay ra trang chính của kho -> "Add file" -> "Create new file"
+  2. Ô tên file gõ chính xác:  .github/workflows/tim-may.yml
+  3. Trên máy tính, mở file tim-may.yml (trong thư mục .github\workflows của file zip)
+     bằng Notepad -> Ctrl+A -> Ctrl+C -> dán vào ô nội dung trên GitHub
+  4. Bấm "Commit changes"
+
+Kiểm tra: tab "Actions" của kho phải hiện mục "Tim may".
+Nếu vẫn báo lỗi 400: tải lại trang (F5), hoặc thử bằng Chrome, hoặc đăng xuất rồi đăng nhập lại GitHub.

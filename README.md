@@ -18,7 +18,8 @@ Anh mở trang Tìm Máy trên iPhone, nhập model và khoảng năm rồi bấ
 Nên làm trên máy tính:
 - Giải nén `tim-may.zip`, mở kho vừa tạo, bấm **uploading an existing file**, kéo **toàn bộ nội dung bên trong** thư mục `tim-may` vào, rồi bấm **Commit changes**.
 - Phải có thư mục `.github` (thư mục ẩn). Trên Mac, bấm `Cmd + Shift + .` trong Finder để hiện thư mục ẩn trước khi kéo.
-- Kiểm tra: trong kho phải có file `.github/workflows/tim-may.yml`, thư mục `docs/` và thư mục `finder/`.
+- Kiểm tra: ở ngoài cùng của kho phải có `index.html`, `icon.png`, `links.txt`, `requirements.txt`, thư mục `finder/` và file `.github/workflows/tim-may.yml`.
+- Nếu kéo thư mục bị lỗi (HTTP 400), hãy tải **từng đợt**: đợt 1 là các file ngoài cùng, đợt 2 là các file trong `finder`, đợt 3 là file workflow (xem HUONG_DAN_UPLOAD.txt).
 
 ## 3. Cài email và tài khoản gửi thư (Secrets)
 Vào kho → **Settings → Secrets and variables → Actions → New repository secret**, tạo lần lượt 5 secret:
@@ -35,7 +36,7 @@ Lấy mật khẩu ứng dụng Gmail như sau: bật Xác minh 2 bước, vào 
 Nếu không chắc @vncis.com dùng dịch vụ email nào, anh có thể dùng một Gmail riêng làm hộp thư gửi. Thư vẫn chỉ đến `MAIL_TO`.
 
 ## 4. Bật trang web (GitHub Pages)
-Vào kho → **Settings → Pages**. Ở mục *Source*, chọn **Deploy from a branch**, nhánh `main`, thư mục **/docs**, rồi bấm **Save**.
+Vào kho → **Settings → Pages**. Ở mục *Source*, chọn **Deploy from a branch**, nhánh `main`, thư mục **/ (root)**, rồi bấm **Save**.
 Sau 1–2 phút, trang có địa chỉ `https://<tên-tài-khoản>.github.io/tim-may/`
 
 ## 5. Tạo token cho điện thoại
