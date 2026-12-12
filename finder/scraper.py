@@ -4,7 +4,7 @@ import re
 import time
 import heapq
 import threading
-from urllib.parse import urljoin, urlparse, urldefrag, quote_plus, urlencode, unquote
+from urllib.parse import urljoin, urlparse, urldefrag, quote_plus, urlencode, unquote, parse_qsl
 
 import requests
 from bs4 import BeautifulSoup
@@ -164,6 +164,23 @@ def find_search_template(url, html):
     return None
 
 
+IGNORE_PARAMS = {"lang", "language", "page", "photo", "img", "image", "tab", "view", "sort", "ref", "utm_source",
+                 "utm_medium", "utm_campaign", "model", "maker", "brand"}
+
+
+def same_item(href, url):
+    """Link trỏ về chính máy đang xem (bản tiếng khác, ảnh, nút đặt giá...)?"""
+    a, b = urlparse(href), urlparse(url)
+    strip = lambda p: re.sub(r"/(en|jp|ja|de|fr|nl|es|it|cn|zh|ko|vi)(?=/)", "", p.lower()).rstrip("/")
+    if a.path == b.path and a.query == b.query:
+        return True
+    qa = {k.lower(): v for k, v in parse_qsl(a.query) if k.lower() not in IGNORE_PARAMS and len(v) >= 4}
+    qb = {k.lower(): v for k, v in parse_qsl(b.query) if k.lower() not in IGNORE_PARAMS and len(v) >= 4}
+    if qa and qa == qb:
+        return True  # cùng mã lô / mã máy (vd lotno=26CK0556)
+    return bool(qb) and strip(a.path) == strip(b.path) and any(qa.get(k) == v for k, v in qb.items())
+
+
 def make_title(model, head, text, fallback):
     if model.core.search(head):
         return fallback[:150]
@@ -202,6 +219,8 @@ def analyse(job, url, html, models, depth, push, explore):
         pu = urlparse(href)
         href_words = re.sub(r"[-_/=&?]+", " ", unquote(pu.path + " " + pu.query))
         hit = next((m for m in models if m.in_link(anchor) or m.in_link(href_words)), None)
+        if hit and same_item(href, url):
+            continue
         if hit:
             y = re.search(r"\b%s\b" % ex.YEAR_RE, anchor + " " + href_words)
             if y and not (job.year_from <= int(y.group(1)) <= job.year_to):
