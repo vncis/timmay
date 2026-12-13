@@ -7,6 +7,11 @@ on:
         description: "Model (nhiều model cách nhau dấu phẩy)"
         required: true
         type: string
+      brand:
+        description: "Thương hiệu (để trống nếu không cần)"
+        required: false
+        type: string
+        default: ""
       year_from:
         description: "Năm SX từ"
         required: false
@@ -53,6 +58,7 @@ concurrency:
 
 env:
   IN_MODELS: ${{ inputs.models }}
+  IN_BRAND: ${{ inputs.brand }}
   IN_YEAR_FROM: ${{ inputs.year_from }}
   IN_YEAR_TO: ${{ inputs.year_to }}
   IN_LINKS: ${{ inputs.links }}
