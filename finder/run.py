@@ -13,14 +13,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def parse_urls(text):
-    urls = []
+    urls, seen_keys = [], set()
     for line in re.split(r"[\r\n]+", text or ""):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if not line.startswith("http"):
             line = "https://" + line
-        if line not in urls:
+        key = re.sub(r"^https?://(www\.)?", "", line).rstrip("/").lower()
+        if key not in seen_keys:
+            seen_keys.add(key)
             urls.append(line)
     return urls
 

@@ -32,7 +32,10 @@ SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|acc
                        r"cookie|facebook\.com|twitter|linkedin|instagram|youtube|mailto:|javascript:|tel:|"
                        r"careers|about-us|contact|news|blog|faq|help|inquiry|enquiry|quote-request|request-quote|"
                        r"/print|download|share|wishlist|favou?rite|compare)", re.I)
-PAGINATION = re.compile(r"([?&](page|p|pg|pagenum|offset|start)=\d+|/page/\d+|\bnext\b|›|»)", re.I)
+PAGINATION = re.compile(r"([?&](p|pg|pn|[a-z_]*(page|offset|start)[a-z_]*)=\d+|/page/\d+|\bnext\b|›|»|次へ|次のページ)", re.I)
+JS_HINT = re.compile(r"(no results? found|no items? found|0 items|loading\.\.\.|now loading|enable javascript|"
+                     r"javascript is (disabled|required)|読み込み中|該当する.*ありません)", re.I)
+PAGE_ANCHOR = re.compile(r"^\s*(\d{1,3}|>|>>|›|»|next|次へ)\s*$", re.I)
 CATEGORY = re.compile(r"(search|result|listing|inventory|stock|equipment|machinery|machine|for-sale|forsale|"
                       r"used|catalog|lot|auction|excavator|roller|compactor|paver|loader|dozer|grader|"
                       r"crane|truck|construction|earthmoving|lift|boom|bagger|walze|list|category|categories|stock|"
@@ -202,7 +205,7 @@ def year_ok(y, job):
 
 
 # ------------------------------------------------------------------ phân tích trang
-def analyse(job, url, html, models, depth, push, explore):
+def analyse(job, url, html, models, depth, push, explore, st=None):
     soup = BeautifulSoup(html, "lxml")
     title = clean(soup.title.get_text()) if soup.title else ""
     h1 = clean(soup.find("h1").get_text()) if soup.find("h1") else ""
@@ -210,7 +213,8 @@ def analyse(job, url, html, models, depth, push, explore):
     links = []
     for a in soup.find_all("a", href=True):
         href = urldefrag(urljoin(url, a["href"]))[0]
-        if href.startswith("http") and same_site(href, url) and not SKIP_EXT.search(href) and not SKIP_PATH.search(href):
+        if href.startswith("http") and same_site(href, url) and not SKIP_EXT.search(urlparse(href).path) \
+                and not SKIP_PATH.search(urlparse(href).path):
             # chữ của link = chữ hiển thị + mô tả ảnh (alt) + title/aria-label (ô danh mục chỉ có hình)
             extra = " ".join(filter(None, [a.get("title"), a.get("aria-label")] +
                                     [i.get("alt") or i.get("title") for i in a.find_all("img")]))
@@ -218,6 +222,8 @@ def analyse(job, url, html, models, depth, push, explore):
     for t in soup(["script", "style", "noscript", "svg", "iframe"]):
         t.decompose()
     text = clean(soup.get_text(" "))
+    if st is not None and (len(links) < 12 or JS_HINT.search(text[:20000])):
+        st["js_hint"] = True
 
     model_links = 0
     for href, anchor in links:
@@ -233,7 +239,7 @@ def analyse(job, url, html, models, depth, push, explore):
             model_links += 1
             push(href, depth + 1, 0)
         elif depth < job.opts["max_depth"]:
-            if PAGINATION.search(href) or PAGINATION.search(anchor):
+            if PAGINATION.search(href) or PAGINATION.search(anchor) or PAGE_ANCHOR.match(anchor):
                 push(href, depth + 1, 1)
             elif explore and (CATEGORY.search(href) or CATEGORY.search(anchor)):
                 push(href, depth + 1, 2)
@@ -254,14 +260,14 @@ def analyse(job, url, html, models, depth, push, explore):
     else:
         is_listing = model_links >= 1
     if not matched or is_listing:
-        return
+        return model_links
     year = ex.find_year(text, head, matched.core)
     if not year_ok(year, job):
-        return
+        return model_links
     country = ex.find_country(url, text)
     with job.lock:
         if url in job.seen_result_urls:
-            return
+            return model_links
         job.seen_result_urls.add(url)
         job.results.append({
             "model": matched.name,
@@ -274,6 +280,7 @@ def analyse(job, url, html, models, depth, push, explore):
             "url": url,
             "site": bare_host(url),
         })
+    return model_links + 1
 
 
 # ------------------------------------------------------------------ quét một website
@@ -337,6 +344,7 @@ def crawl_site(job, start_url, models):
     for u in starts:
         push(u, 0, 0)
 
+    hits = [0]
     fetched = 0
     try:
         while queue and fetched < job.opts["max_pages"]:
@@ -354,14 +362,51 @@ def crawl_site(job, start_url, models):
             with job.lock:
                 job.pages_done += 1
             try:
-                analyse(job, final, html, models, depth, push, explore)
+                hits[0] += analyse(job, final, html, models, depth, push, explore, st) or 0
             except Exception as e:
                 job.say("✖ lỗi phân tích (%s)" % type(e).__name__)
             time.sleep(delay)
     finally:
         fetcher.close()
+
+    # 3) Không thấy dấu vết model nào -> có thể trang hiện máy bằng JavaScript: thử lại bằng trình duyệt thật
+    if hits[0] == 0 and fetched > 0 and st.get("js_hint") and not job.opts.get("use_browser") and browser_available() \
+            and job.opts.get("auto_browser", True):
+        st["mode"] += " + trình duyệt thật"
+        bf = Fetcher(use_browser=True)
+        queue.clear(); seen.clear()
+        for u in starts:
+            push(u, 0, 0)
+        n = 0
+        try:
+            while queue and n < min(25, job.opts["max_pages"]):
+                _, depth, _, url = heapq.heappop(queue)
+                try:
+                    final, html = bf.get(url)
+                except Exception as e:
+                    err(e)
+                    continue
+                n += 1
+                st["pages"] += 1
+                with job.lock:
+                    job.pages_done += 1
+                try:
+                    analyse(job, final, html, models, depth, push, explore)
+                except Exception as e:
+                    job.say("✖ lỗi phân tích (%s)" % type(e).__name__)
+                time.sleep(delay)
+        finally:
+            bf.close()
     if not st["note"] and fetched == 0 and st["errors"]:
         st["note"] = "Website chặn hoặc không truy cập được"
+
+
+def browser_available():
+    try:
+        import playwright  # noqa: F401
+        return True
+    except Exception:
+        return False
 
 
 def expand_templates(url, job):
