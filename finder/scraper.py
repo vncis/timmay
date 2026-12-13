@@ -241,6 +241,8 @@ def analyse(job, url, html, models, depth, push, explore, st=None):
         elif depth < job.opts["max_depth"]:
             if PAGINATION.search(href) or PAGINATION.search(anchor) or PAGE_ANCHOR.match(anchor):
                 push(href, depth + 1, 1)
+            elif explore and any(m.brand and (m.brand.search(anchor) or m.brand.search(href_words)) for m in models):
+                push(href, depth + 1, 1)  # trang theo hãng (vd /construction/asphalt-pavers/dynapac) -> ưu tiên
             elif explore and (CATEGORY.search(href) or CATEGORY.search(anchor)):
                 push(href, depth + 1, 2)
 
