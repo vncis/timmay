@@ -94,29 +94,29 @@ COUNTRIES = {
     "Úc": ["australia", "nsw", "new south wales", "queensland", "qld", "victoria", "vic",
            "western australia", "south australia", "tasmania", "northern territory", "sydney",
            "melbourne", "brisbane", "perth", "adelaide", "darwin"],
-    "Nhật Bản": ["japan", "tokyo", "osaka", "yokohama", "nagoya", "日本", "chiba", "narita", "saitama", "kanagawa",
+    "Nhật Bản": ["japan", "japón", "tokyo", "osaka", "yokohama", "nagoya", "日本", "chiba", "narita", "saitama", "kanagawa",
                  "hokkaido", "fukuoka", "kobe", "hyogo", "aichi", "ibaraki", "tochigi", "gunma", "shizuoka",
                  "hiroshima", "sendai", "miyagi", "niigata", "okayama", "kumamoto"],
     "Hàn Quốc": ["korea", "seoul", "busan", "incheon"],
     "Trung Quốc": ["china", "shanghai", "beijing", "guangzhou", "shenzhen"],
-    "Mỹ": ["united states", "usa", "u.s.a", "texas", "california", "florida"],
-    "Canada": ["canada", "ontario", "alberta", "british columbia"],
+    "Mỹ": ["united states", "usa", "u.s.a", "texas", "california", "florida", "estados unidos"],
+    "Canada": ["canada", "canadá", "ontario", "alberta", "british columbia"],
     "New Zealand": ["new zealand", "auckland", "christchurch"],
-    "Anh": ["united kingdom", "england", "scotland", "wales", "uk"],
-    "Đức": ["germany", "deutschland"],
-    "Hà Lan": ["netherlands", "nederland", "holland"],
-    "Bỉ": ["belgium", "belgique", "belgië"],
-    "Pháp": ["france"],
+    "Anh": ["united kingdom", "england", "scotland", "wales", "uk", "reino unido", "irlanda del norte"],
+    "Đức": ["germany", "deutschland", "alemania"],
+    "Hà Lan": ["netherlands", "nederland", "holland", "países bajos", "paises bajos", "holanda"],
+    "Bỉ": ["belgium", "belgique", "belgië", "bélgica", "belgica"],
+    "Pháp": ["france", "francia"],
     "Ý": ["italy", "italia"],
-    "Tây Ban Nha": ["spain", "españa"],
-    "Ba Lan": ["poland", "polska"],
-    "Thụy Điển": ["sweden", "sverige"],
-    "Đan Mạch": ["denmark", "danmark"],
-    "Na Uy": ["norway", "norge"],
-    "Phần Lan": ["finland", "suomi"],
+    "Tây Ban Nha": ["spain", "españa", "espana"],
+    "Ba Lan": ["poland", "polska", "polonia"],
+    "Thụy Điển": ["sweden", "sverige", "suecia"],
+    "Đan Mạch": ["denmark", "danmark", "dinamarca"],
+    "Na Uy": ["norway", "norge", "noruega"],
+    "Phần Lan": ["finland", "suomi", "finlandia"],
     "Áo": ["austria", "österreich"],
-    "Thụy Sĩ": ["switzerland", "schweiz"],
-    "Séc": ["czech republic", "czechia"],
+    "Thụy Sĩ": ["switzerland", "schweiz", "suiza"],
+    "Séc": ["czech republic", "czechia", "república checa", "republica checa", "chequia"],
     "Singapore": ["singapore"],
     "Malaysia": ["malaysia"],
     "Thái Lan": ["thailand"],
@@ -127,10 +127,11 @@ COUNTRIES = {
     "Hồng Kông": ["hong kong"],
     "Nam Phi": ["south africa"],
     "Việt Nam": ["vietnam", "viet nam", "việt nam"],
-    "Litva": ["lithuania", "kaunas", "vilnius"], "Latvia": ["latvia", "riga"], "Estonia": ["estonia", "tallinn"],
-    "Romania": ["romania"], "Hungary": ["hungary"], "Ukraine": ["ukraine", "kyiv", "kiev"],
-    "Thổ Nhĩ Kỳ": ["turkey", "türkiye", "istanbul"], "Bồ Đào Nha": ["portugal"], "Hy Lạp": ["greece"],
-    "Ireland": ["ireland"], "Slovakia": ["slovakia"], "Slovenia": ["slovenia"], "Croatia": ["croatia"],
+    "Litva": ["lithuania", "lituania", "kaunas", "vilnius"], "Latvia": ["latvia", "letonia", "riga"],
+    "Estonia": ["estonia", "tallinn"], "Romania": ["romania", "rumanía", "rumania"], "Hungary": ["hungary", "hungría", "hungria"],
+    "Ukraine": ["ukraine", "ucrania", "kyiv", "kiev"], "Thổ Nhĩ Kỳ": ["turkey", "türkiye", "turquía", "istanbul"],
+    "Bồ Đào Nha": ["portugal"], "Hy Lạp": ["greece", "grecia"], "Ireland": ["ireland", "irlanda"],
+    "Slovakia": ["slovakia", "eslovaquia"], "Slovenia": ["slovenia", "eslovenia"], "Croatia": ["croatia", "croacia"],
     "Bulgaria": ["bulgaria"], "Serbia": ["serbia"], "Ấn Độ": ["india"], "Ả Rập Xê Út": ["saudi arabia"],
 }
 TLD = {"au": "Úc", "jp": "Nhật Bản", "kr": "Hàn Quốc", "cn": "Trung Quốc", "nz": "New Zealand",
@@ -143,7 +144,7 @@ TLD = {"au": "Úc", "jp": "Nhật Bản", "kr": "Hàn Quốc", "cn": "Trung Qu�
        "gr": "Hy Lạp", "ie": "Ireland", "sk": "Slovakia", "si": "Slovenia", "hr": "Croatia", "bg": "Bulgaria"}
 COUNTRY_TO_ISO = {v: k.upper() for k, v in TLD.items()}
 COUNTRY_TO_ISO["Anh"] = "GB"
-LOC_LABELS = (r"delivery\s*yard|yard|machine\s*location|item\s*location|location|located\s*(?:in|at)?|country|standort|"
+LOC_LABELS = (r"pa[ií]s|ubicaci[óo]n\s*de\s*la\s*m[áa]quina|delivery\s*yard|yard|machine\s*location|item\s*location|location|located\s*(?:in|at)?|country|standort|"
               r"land|lieu|pays|locatie|ubicaci[óo]n|v[ịi]\s*tr[íi]|所在地|保管場所|위치")
 
 
@@ -170,6 +171,8 @@ def find_country(url: str, text: str):
     for h, c in HOST_COUNTRY.items():
         if host.endswith(h):
             return c
+    if "mascus." in host:
+        return _match_country(text[:3000]) or ""
     tld = host.rsplit(".", 1)[-1]
     if tld in TLD:
         return TLD[tld]
@@ -258,6 +261,7 @@ class Model:
                 toks[0].lower() in BRANDS or (not brand_toks and len(toks[0]) >= 4)):
             brand_toks.append(toks.pop(0))
         self.core = model_pattern(" ".join(toks))
+        self.brand_text = " ".join(brand_toks)
         self.brand = re.compile(r"(?<![a-z])" + r"\s?".join(map(re.escape, brand_toks)) + r"(?![a-z])", re.I) \
             if brand_toks else None
 
@@ -272,5 +276,10 @@ class Model:
         if not hit_head and not self.core.search(text[:6000]):
             return None
         if self.brand and not (self.brand.search(head) or self.brand.search(text[:20000])):
-            return None
+            # Trang không ghi hãng anh chọn: vẫn nhận, trừ khi ngay trước mã máy là một hãng KHÁC (vd "JLG S125")
+            m = hit_head or self.core.search(text[:6000])
+            src = head if hit_head else text
+            before = src[max(0, m.start() - 25): m.start()].lower()
+            if any(re.search(r"(?<![a-z])%s(?![a-z])" % re.escape(b), before) for b in BRANDS):
+                return None
         return "head" if hit_head else "text"

@@ -27,6 +27,18 @@ KNOWN_STARTS = {
                     (1001, 1010, 1002, 1003, 1005, 115537, 115540, 115538, 1006, 1004, 1007)],
 }
 
+# Mascus: trang tìm kiếm (search.html) bị cấm robot -> dùng trang danh sách theo nhóm máy + hãng (được phép)
+MASCUS_CATS = ["asfaltadoras", "compactadores-de-suelo", "rodillos-de-un-solo-tambor", "rodillos-de-doble-tambor",
+               "rodillos-combinados", "rodillos-sobre-neumaticos", "otros-rodillos", "excavadoras-de-cadenas",
+               "excavadoras-de-ruedas", "mini-excavadoras---7t", "excavadoras-7t-12t", "cargadoras-sobre-ruedas",
+               "minicargadoras", "buldozer-sobre-oruga", "niveladoras", "maquinas-moledoras-de-asfalto-en-frio"]
+
+
+def mascus_starts(models):
+    brands = sorted({re.sub(r"[^a-z0-9]+", "-", m.brand_text.lower()).strip("-") for m in models if m.brand_text})
+    return ["https://www.mascus.es/construccion/%s/%s" % (c, b) for b in brands for c in MASCUS_CATS]
+
+
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mov|css|js|ico|xml|docx?|xlsx?)(\?|$)", re.I)
 SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|account|privacy|terms|"
                        r"cookie|facebook\.com|twitter|linkedin|instagram|youtube|mailto:|javascript:|tel:|"
@@ -315,6 +327,8 @@ def crawl_site(job, start_url, models):
                 raise
 
     def err(e):
+        if isinstance(e, FetchError) and e.status == 404 and st["mode"].startswith("danh sách Mascus"):
+            return  # nhóm máy không có tin của hãng này -> không phải lỗi
         k = "HTTP %s" % e.status if isinstance(e, FetchError) else (
             "hết thời gian chờ" if "timed out" in str(e).lower() else "không kết nối được")
         st["errors"][k] = st["errors"].get(k, 0) + 1
@@ -324,6 +338,8 @@ def crawl_site(job, start_url, models):
     explore = True
     if "{model}" in start_url:
         starts, explore, st["mode"] = expand_templates(start_url, job), False, "link tìm kiếm"
+    elif re.match(r"mascus\.", host) and mascus_starts(models):
+        starts, explore, st["mode"] = mascus_starts(models), False, "danh sách Mascus theo hãng"
     elif host in KNOWN_STARTS:
         starts, explore, st["mode"] = KNOWN_STARTS[host], False, "các trang danh mục của website"
     elif host in KNOWN_SEARCH:
@@ -348,8 +364,9 @@ def crawl_site(job, start_url, models):
 
     hits = [0]
     fetched = 0
+    limit = max(job.opts["max_pages"], 120) if st["mode"].startswith("danh sách Mascus") else job.opts["max_pages"]
     try:
-        while queue and fetched < job.opts["max_pages"]:
+        while queue and fetched < limit:
             if limited[0] >= 3:
                 st["note"] = "Website giới hạn truy cập (429) — đã dừng để tránh bị chặn"
                 break
