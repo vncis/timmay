@@ -244,7 +244,7 @@ BRANDS = {"cat", "caterpillar", "jcb", "case", "hamm", "bomag", "genie", "jlg", 
           "dynapac", "ammann", "vogele", "vögele", "volvo", "sakai", "kubota", "yanmar", "doosan", "develon", "hyundai",
           "liebherr", "terex", "skyjack", "haulotte", "manitou", "bobcat", "takeuchi", "sumitomo", "kato", "tadano",
           "xcmg", "sany", "wirtgen", "deere", "mitsubishi", "isuzu", "hino", "vibromax", "sta", "furukawa", "airman",
-          "mecalac", "wacker", "neuson", "atlas", "copco", "nifty", "snorkel", "aichi", "dieci", "merlo"}
+          "mecalac", "wacker", "multipac", "neuson", "atlas", "copco", "nifty", "snorkel", "aichi", "dieci", "merlo"}
 
 
 class Model:
@@ -254,8 +254,8 @@ class Model:
         self.name = text.strip()
         toks = self.name.split()
         brand_toks = []
-        while len(toks) > 1 and toks[0].isalpha() and (toks[0].lower() in BRANDS or len(toks[0]) >= 4) \
-                and any(ch.isdigit() for ch in "".join(toks[1:])):
+        while len(toks) > 1 and toks[0].isalpha() and any(ch.isdigit() for ch in "".join(toks[1:])) and (
+                toks[0].lower() in BRANDS or (not brand_toks and len(toks[0]) >= 4)):
             brand_toks.append(toks.pop(0))
         self.core = model_pattern(" ".join(toks))
         self.brand = re.compile(r"(?<![a-z])" + r"\s?".join(map(re.escape, brand_toks)) + r"(?![a-z])", re.I) \

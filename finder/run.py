@@ -62,6 +62,9 @@ def main():
             links_text = open(p, encoding="utf-8").read()
     urls = parse_urls(links_text)
     models = [m.strip() for m in re.split(r"[,;\n]+", env("IN_MODELS", "")) if m.strip()]
+    brand = re.sub(r"\s+", " ", env("IN_BRAND", "")).strip()
+    if brand:  # ghép hãng vào trước model, trừ khi đã gõ sẵn hãng trong model
+        models = [m if m.upper().startswith(brand.upper() + " ") else "%s %s" % (brand.upper(), m) for m in models]
     yf, yt = to_int(env("IN_YEAR_FROM"), 1960), to_int(env("IN_YEAR_TO"), 2049)
     if yf > yt:
         yf, yt = yt, yf
