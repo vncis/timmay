@@ -75,8 +75,7 @@ jobs:
           cache: pip
       - name: Cài thư viện
         run: pip install -r requirements.txt
-      - name: Cài trình duyệt (chỉ khi cần)
-        if: ${{ inputs.use_browser }}
+      - name: Cài trình duyệt (dùng khi website hiện máy bằng JavaScript)
         run: python -m playwright install --with-deps chromium
       - name: Tìm máy và gửi email
         env:
@@ -99,8 +98,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Cài thư viện
         run: python -m pip install --disable-pip-version-check -q -r requirements.txt
-      - name: Cài trình duyệt (chỉ khi cần)
-        if: ${{ inputs.use_browser }}
+      - name: Cài trình duyệt (dùng khi website hiện máy bằng JavaScript)
         run: python -m playwright install chromium
       - name: Tìm máy và gửi email
         env:
