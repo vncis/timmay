@@ -294,6 +294,8 @@ def analyse(job, url, html, models, depth, push, explore, st=None):
             "url": url,
             "site": bare_host(url),
         })
+        if st is not None:
+            st["found"] = st.get("found", 0) + 1
     return model_links + 1
 
 
@@ -410,7 +412,7 @@ def crawl_site(job, start_url, models):
                 with job.lock:
                     job.pages_done += 1
                 try:
-                    analyse(job, final, html, models, depth, push, explore)
+                    analyse(job, final, html, models, depth, push, explore, st)
                 except Exception as e:
                     job.say("✖ lỗi phân tích (%s)" % type(e).__name__)
                 time.sleep(delay)
@@ -440,6 +442,6 @@ def run_job(job):
     workers = 2 if job.opts.get("use_browser") else min(6, max(1, len(job.urls)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(lambda u: crawl_site(job, u, models), job.urls))
-    for url, st in job.site_stats.items():
-        st["found"] = sum(1 for r in job.results if r["site"] == bare_host(url))
+    for st in job.site_stats.values():
+        st.setdefault("found", 0)
     job.results.sort(key=lambda r: (r["model"], -(r["year"] if isinstance(r["year"], int) else 0)))

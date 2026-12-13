@@ -52,7 +52,8 @@ PRICE_RE = re.compile(r"(%s\s?(?:%s)(?:\s?(?:\+\s?)?(?:GST|VAT|ex|inc|excl|incl|
 PRICE_LABELS = (r"price|asking|current\s*bid|starting\s*bid|buy\s*now|preis|prix|prijs|prezzo|"
                 r"precio|gi[áa]|価格|販売価格|가격")
 POA_RE = re.compile(r"\b(POA|price on application|call for price|contact for price|enquire for price|"
-                    r"price on request|auf anfrage|sur demande)\b", re.I)
+                    r"price on request|auf anfrage|sur demande|precio a consultar|consultar precio|"
+                    r"pregunte el precio|solicitar precio|precio bajo petici[óo]n)\b", re.I)
 
 
 def find_price(text: str):
@@ -163,6 +164,19 @@ HOST_COUNTRY = {"jencorp.net": "Nhật Bản", "pickles.com.au": "Úc"}
 
 
 def find_country(url: str, text: str):
+    host = urlparse(url).netloc.lower()
+    if "mascus." in host:  # Mascus: đọc đúng khối "Ubicación de la máquina ... País ..." (tránh chữ España trên menu)
+        for pat in (r"pa[ií]s\s*[:\-]?\s*(.{0,40})", r"ubicaci[óo]n\s*de\s*la\s*m[áa]quina\s*[:\-]?\s*(.{0,80})",
+                    r"(?:country|location)\s*[:\-]?\s*(.{0,60})"):
+            for m in re.finditer(pat, text, re.I):
+                c = _match_country(m.group(1))
+                if c and not re.search(r"cambiar|seleccion|idioma|language", text[max(0, m.start() - 40):m.start()], re.I):
+                    return c
+        return ""
+    return _find_country_general(url, text)
+
+
+def _find_country_general(url: str, text: str):
     for m in re.finditer(r"(?:%s)\s*[:\-]?\s*(.{0,60})" % LOC_LABELS, text, re.I):
         c = _match_country(m.group(1))
         if c:
