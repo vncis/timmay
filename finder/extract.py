@@ -267,8 +267,13 @@ BRANDS = {"cat", "caterpillar", "jcb", "case", "hamm", "bomag", "genie", "jlg", 
 class Model:
     """'GENIE S125' -> hãng 'GENIE' (kiểm tra có trong trang) + mã 'S125' (khớp chính)."""
 
-    def __init__(self, text):
+    def __init__(self, text, brand_only=False):
         self.name = text.strip()
+        self.brand_only = brand_only
+        if brand_only:  # tìm mọi máy của hãng: "mã máy" chính là tên hãng
+            self.core = re.compile(r"(?<![a-z])" + r"[\s\-]?".join(map(re.escape, self.name.split())) + r"(?![a-z])", re.I)
+            self.brand, self.brand_text = None, self.name
+            return
         toks = self.name.split()
         brand_toks = []
         while len(toks) > 1 and toks[0].isalpha() and any(ch.isdigit() for ch in "".join(toks[1:])) and (

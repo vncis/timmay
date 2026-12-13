@@ -63,7 +63,10 @@ def main():
     urls = parse_urls(links_text)
     models = [m.strip() for m in re.split(r"[,;\n]+", env("IN_MODELS", "")) if m.strip()]
     brand = re.sub(r"\s+", " ", env("IN_BRAND", "")).strip()
-    if brand:  # ghép hãng vào trước model, trừ khi đã gõ sẵn hãng trong model
+    brand_only = bool(brand) and not models
+    if brand_only:  # chỉ điền hãng -> tìm mọi máy của hãng
+        models = [brand.upper()]
+    elif brand:  # ghép hãng vào trước model, trừ khi đã gõ sẵn hãng trong model
         models = [m if m.upper().startswith(brand.upper() + " ") else "%s %s" % (brand.upper(), m) for m in models]
     yf, yt = to_int(env("IN_YEAR_FROM"), 1960), to_int(env("IN_YEAR_TO"), 2049)
     if yf > yt:
@@ -74,9 +77,10 @@ def main():
         "delay": max(1.0, float(env("IN_DELAY") or 2)),
         "use_browser": env("IN_USE_BROWSER", "false").lower() == "true",
         "drop_unknown_year": env("IN_DROP_UNKNOWN", "false").lower() == "true",
+        "brand_only": brand_only,
     }
     if not urls or not models:
-        print("Thiếu link hoặc model.")
+        print("Thiếu link, hoặc thiếu cả thương hiệu lẫn model.")
         sys.exit(1)
 
     job = scraper.Job(urls, models, yf, yt, opts)
@@ -88,7 +92,8 @@ def main():
     if job.pages_done == 0:
         print("GỢI Ý: Không đọc được trang nào. Website có thể chặn máy chủ hoặc cần bật 'Dùng trình duyệt thật'.")
 
-    criteria = "Model: %s | Năm: %d–%d | %d website" % (", ".join(models), yf, yt, len(urls))
+    what = ("Hãng: %s (mọi model)" % models[0]) if brand_only else ("Model: %s" % ", ".join(models))
+    criteria = "%s | Năm: %d–%d | %d website" % (what, yf, yt, len(urls))
     try:
         mailer.send_results(job.results, criteria, stats, job.site_stats)
     except Exception as e:

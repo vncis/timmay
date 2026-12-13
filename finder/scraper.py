@@ -267,9 +267,13 @@ def analyse(job, url, html, models, depth, push, explore, st=None):
             break
     # Trang chi tiết có bảng thông số "Year of manufacture: 2010", "Model: ..." ở phần đầu.
     # Trang chi tiết thường kèm khối "máy tương tự" có link cùng model -> không được coi là trang danh sách.
-    detail_signals = bool(re.search(r"(?:%s)\s*[:\-]?\s*%s\b" % (ex.YEAR_LABELS, ex.YEAR_RE), text[:8000], re.I)) \
-        or bool(re.search(r"\b(model|modell|mod[eè]le|type)\s*:", text[:8000], re.I))
-    if where == "head":
+    detail_signals = bool(re.search(r"(?:%s)\s*[:\-]?\s*(?:[^\W\d]+\s+){0,2}%s\b" % (ex.YEAR_LABELS, ex.YEAR_RE),
+                                    text[:8000], re.I)) \
+        or bool(re.search(r"\b(model|modell|mod[eè]le|modelo|type)\s*:|marca\s*/\s*modelo|brand\s*/\s*model", text[:8000], re.I))
+    if matched and matched.brand_only:
+        # Chỉ tìm theo hãng: trang danh sách có rất nhiều link cùng hãng; trang máy có bảng thông số và ít link "máy tương tự"
+        is_listing = where != "head" or not detail_signals or model_links >= 8
+    elif where == "head":
         is_listing = model_links >= 3 and not detail_signals
     else:
         is_listing = model_links >= 1
@@ -438,7 +442,7 @@ def expand_templates(url, job):
 
 
 def run_job(job):
-    models = [m for m in (ex.Model(x) for x in job.models) if m.ok()]
+    models = [m for m in (ex.Model(x, job.opts.get("brand_only", False)) for x in job.models) if m.ok()]
     workers = 2 if job.opts.get("use_browser") else min(6, max(1, len(job.urls)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(lambda u: crawl_site(job, u, models), job.urls))
