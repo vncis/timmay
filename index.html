@@ -86,8 +86,8 @@
   </datalist>
   <div class="chips" id="chips"></div>
 
-  <label>Model máy cần tìm <span class="hint">— cách nhau dấu phẩy</span></label>
-  <input type="text" id="models" autocapitalize="characters" autocorrect="off" placeholder="BW211D, HD12, PC200" required>
+  <label>Model máy cần tìm <span class="hint">— cách nhau dấu phẩy; để trống nếu muốn tìm mọi máy của hãng</span></label>
+  <input type="text" id="models" autocapitalize="characters" autocorrect="off" placeholder="BW211D, HD12, PC200 — để trống = tất cả máy của hãng">
   <div class="row">
     <div><label>Năm từ</label><input type="number" inputmode="numeric" id="yf" placeholder="2008"></div>
     <div><label>đến</label><input type="number" inputmode="numeric" id="yt" placeholder="2018"></div>
@@ -207,6 +207,9 @@ $("#file").addEventListener("change", e => {
 $("#f").onsubmit = async e => {
   e.preventDefault();
   if (needSetup()) { note("Hãy cài đặt kho và token trước (nút ⚙︎).", "err"); return; }
+  if (!$("#brand").value.trim() && !$("#models").value.trim()) {
+    note("Hãy điền thương hiệu hoặc model (ít nhất một trong hai).", "err"); return;
+  }
   const links = $("#links").value.trim();
   if ($("#remember").checked) store.set("tm_links", links);
   if (links.length > 60000) { note("Danh sách link quá dài, hãy chia nhỏ hoặc đưa vào links.txt.", "err"); return; }
