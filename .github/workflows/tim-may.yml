@@ -4,9 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: "Model (nhiều model cách nhau dấu phẩy)"
-        required: true
+        description: "Model (nhiều model cách nhau dấu phẩy; để trống = mọi máy của hãng)"
+        required: false
         type: string
+        default: ""
       brand:
         description: "Thương hiệu (để trống nếu không cần)"
         required: false
