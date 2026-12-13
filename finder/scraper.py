@@ -30,11 +30,13 @@ KNOWN_STARTS = {
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|mov|css|js|ico|xml|docx?|xlsx?)(\?|$)", re.I)
 SKIP_PATH = re.compile(r"(login|logout|signin|sign-in|register|cart|checkout|account|privacy|terms|"
                        r"cookie|facebook\.com|twitter|linkedin|instagram|youtube|mailto:|javascript:|tel:|"
-                       r"careers|about-us|contact|news|blog|faq|help)", re.I)
+                       r"careers|about-us|contact|news|blog|faq|help|inquiry|enquiry|quote-request|request-quote|"
+                       r"/print|download|share|wishlist|favou?rite|compare)", re.I)
 PAGINATION = re.compile(r"([?&](page|p|pg|pagenum|offset|start)=\d+|/page/\d+|\bnext\b|›|»)", re.I)
 CATEGORY = re.compile(r"(search|result|listing|inventory|stock|equipment|machinery|machine|for-sale|forsale|"
                       r"used|catalog|lot|auction|excavator|roller|compactor|paver|loader|dozer|grader|"
-                      r"crane|truck|construction|earthmoving|lift|boom|bagger|walze|list|category|categories|stock)", re.I)
+                      r"crane|truck|construction|earthmoving|lift|boom|bagger|walze|list|category|categories|stock|"
+                      r"type|kind|genre|class|all items|new arrival)", re.I)
 SEARCH_NAMES = ("q", "query", "search", "keyword", "keywords", "kw", "k", "s", "term", "searchtext",
                 "searchterm", "freetext", "text", "search_query", "searchquery")
 
@@ -209,7 +211,10 @@ def analyse(job, url, html, models, depth, push, explore):
     for a in soup.find_all("a", href=True):
         href = urldefrag(urljoin(url, a["href"]))[0]
         if href.startswith("http") and same_site(href, url) and not SKIP_EXT.search(href) and not SKIP_PATH.search(href):
-            links.append((href, clean(a.get_text(" "))[:200]))
+            # chữ của link = chữ hiển thị + mô tả ảnh (alt) + title/aria-label (ô danh mục chỉ có hình)
+            extra = " ".join(filter(None, [a.get("title"), a.get("aria-label")] +
+                                    [i.get("alt") or i.get("title") for i in a.find_all("img")]))
+            links.append((href, clean(a.get_text(" ") + " " + extra)[:200]))
     for t in soup(["script", "style", "noscript", "svg", "iframe"]):
         t.decompose()
     text = clean(soup.get_text(" "))
