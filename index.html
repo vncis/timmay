@@ -72,7 +72,8 @@
     <div><button class="btn" id="save" style="width:100%">Lưu & kiểm tra</button></div>
     <div><button class="btn light" id="forget" style="width:100%">Xoá token</button></div>
   </div>
-  <p class="small">Cách tạo token: xem mục 4 trong README của kho.</p>
+  <button type="button" class="btn light" id="copyTok" style="width:100%;margin-top:10px">📋 Sao chép token (để dùng trên máy khác)</button>
+  <p class="small">Cách tạo token: xem mục 5 trong README của kho. Token là chìa khoá vào kho — chỉ gửi cho chính anh, không gửi người khác.</p>
 </div>
 
 <div id="note"></div>
@@ -170,12 +171,23 @@ $("#gear").onclick = () => { const s = $("#setup"); s.dataset.open = s.hidden ? 
 $("#save").onclick = async () => {
   REPO = $("#repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
   if ($("#token").value.trim()) TOKEN = $("#token").value.trim();
-  store.set("tm_repo", REPO); store.set("tm_token", TOKEN); $("#token").value = "";
+  store.set("tm_repo", REPO); store.set("tm_token", TOKEN); $("#token").value = ""; $("#token").type = "password";
   try {
     await gh("/actions/workflows/" + WF);
     note("✅ Đã kết nối với kho " + esc(REPO) + ".", "ok");
     $("#setup").dataset.open = ""; needSetup(); loadRuns();
   } catch (e) { note("Không kết nối được: " + esc(e.message) + ". Kiểm tra tên kho và token.", "err"); }
+};
+$("#copyTok").onclick = async () => {
+  if (!TOKEN) { note("Điện thoại/trình duyệt này chưa lưu token nào.", "err"); return; }
+  try {
+    await navigator.clipboard.writeText(TOKEN);
+    note("✅ Đã sao chép token. Dán vào Zalo/email gửi cho chính anh, rồi dán vào ô token trên máy kia.", "ok");
+  } catch {
+    // Trình duyệt không cho sao chép tự động -> hiện token trong ô để anh tự bôi đen và sao chép
+    $("#token").type = "text"; $("#token").value = TOKEN; $("#token").select();
+    note("Token đang hiện trong ô phía trên — bôi đen và sao chép. Bấm Lưu & kiểm tra để ẩn lại.", "info");
+  }
 };
 $("#forget").onclick = () => { TOKEN = ""; store.set("tm_token", ""); note("Đã xoá token khỏi điện thoại này."); needSetup(); };
 
